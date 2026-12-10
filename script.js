@@ -602,7 +602,6 @@ function initSyncnemaApp() {
     const sidebar = $('chat-sidebar');
     const toggleBtn = $('toggle-chat-btn');
     const closeSidebarBtn = $('close-sidebar-btn');
-    const chatTopFade = $('chat-top-fade');
     const toastContainer = $('toast-container');
     const unreadBadge = $('unread-badge');
     const replyPreview = $('reply-preview');
@@ -2338,7 +2337,50 @@ function initSyncnemaApp() {
 
     // ---- Clock sync (guest <-> host), see sync-core.js ----
     // clockOffset = host clock - my clock. The host (and anyone with no samples) uses 0, i.e. the old behaviour.
-    const SyncCore = window.SyncCore;
+    // FIX 6.6: guard against sync-core.js failing to load (bad cache, blocked CDN, ...). Previously a
+    // missing window.SyncCore threw here and connect() never ran. The fallback keeps the exact API
+    // shape script.js uses, degrades to offset 0 and seek-only sync, and never throws.
+    const SyncCore = (function () {
+        const real = window.SyncCore;
+        const needed = ['createClockEstimator', 'createClockGate', 'newDriftState', 'planClockApply', 'decideDrift'];
+        if (real && needed.every(function (fn) { return typeof real[fn] === 'function'; })) return real;
+        console.warn('[Syncnema] sync-core.js failed to load; using inline clock-sync fallback (offset 0, seek-only).');
+        if (typeof showToast === 'function') showToast('⚠️ همگام‌سازی ساعت در حالت جایگزین است', false);
+        return {
+            createClockEstimator: function () {
+                return { addSample: function () { return false; }, getOffset: function () { return 0; }, count: function () { return 0; }, reset: function () { } };
+            },
+            createClockGate: function () {
+                return { accept: function () { return true; }, reset: function () { } };
+            },
+            newDriftState: function () { return { correcting: false, lastSeekAt: -Infinity }; },
+            decideDrift: function (input) {
+                return { action: 'none', state: input.state || { correcting: false, lastSeekAt: -Infinity } };
+            },
+            // Seek-only version of the real planner: no rate nudging, no drift controller.
+            planClockApply: function (input) {
+                const clock = input.clock, local = input.local;
+                const hostRate = clock.rate || 1;
+                const hostLive = clock.time + (clock.playing ? Math.max(0, (input.hostNow - (clock.timestamp || input.hostNow)) / 1000) * hostRate : 0);
+                const state = input.state || { correcting: false, lastSeekAt: -Infinity };
+                const plan = { seek: null, rate: null, play: false, pause: false, status: null, state: state, hostLive: hostLive };
+                if (!clock.playing) {
+                    if (input.force || Math.abs(local.time - clock.time) > 0.5) plan.seek = Math.max(0, clock.time);
+                    plan.rate = hostRate;
+                    if (local.playing) { plan.pause = true; plan.status = 'paused'; }
+                } else if (!local.playing) {
+                    plan.seek = Math.max(0, hostLive);
+                    plan.rate = hostRate;
+                    plan.play = true;
+                    plan.status = 'playing';
+                } else if (input.force || Math.abs(local.time - hostLive) > 2) {
+                    plan.seek = Math.max(0, hostLive);
+                    plan.rate = hostRate;
+                }
+                return plan;
+            }
+        };
+    })();
     const CLOCK_PING_BURST = 5;
     const CLOCK_PING_INTERVAL_MS = 15000;
     const HOST_STALE_MS = 12000;
@@ -2726,7 +2768,11 @@ function initSyncnemaApp() {
                 clockEstimator.reset();
                 pendingClockPings.clear();
                 clockBurstPending = true;
-                socket.send(JSON.stringify({ type: 'register', id: myId }));
+                // FIX 6.6: claim/reclaim host with the server key (ported from v5.4 uncommitted work).
+                // The old v6 register sent only {id}, so the server never verified anyone as host and
+                // silently rejected every admin action. claimHost mints the key on first claim;
+                // hostKey reclaims it after a reconnect.
+                socket.send(JSON.stringify({ type: 'register', id: myId, claimHost: isHost, hostKey: myHostKey }));
                 setStatus('متصل به اتاق', 'ok');
                 startWsHeartbeat();
                 flushOutbox();
@@ -2776,6 +2822,31 @@ function initSyncnemaApp() {
                         if (payload && payload.type) {
                             handleData(payload, from);
                         }
+                    } else if (msg.type === 'host_assigned' && msg.id === myId) {
+                        // FIX 6.6 (ported from v5.4): server confirmed this connection is now the
+                        // room's authoritative host. The server key is the only valid host key —
+                        // never mint one locally; isHost/myHostKey stay in sync only from here.
+                        myHostKey = msg.hostKey;
+                        localStorage.setItem(hostStorageKey, myHostKey);
+                        isHost = true;
+                        currentRoomState.hostId = myId;
+                        const selfEntry = roomMembers.get(myId);
+                        if (selfEntry) selfEntry.isHost = true;
+                        updateRoomUI();
+                    } else if (msg.type === 'register_rejected') {
+                        // FIX 6.6 (ported from v5.4): requested ID is invalid or already held by
+                        // another active socket; regenerate and retry.
+                        const oldId = myId;
+                        myId = randomId();
+                        const oldEntry = roomMembers.get(oldId);
+                        if (oldEntry) {
+                            roomMembers.delete(oldId);
+                            roomMembers.set(myId, { ...oldEntry, id: myId });
+                        }
+                        if (socket.readyState === WebSocket.OPEN) {
+                            socket.send(JSON.stringify({ type: 'register', id: myId, claimHost: isHost, hostKey: myHostKey }));
+                        }
+                        updateRoomUI();
                     }
                 } catch (err) { }
             };
@@ -2955,9 +3026,10 @@ function initSyncnemaApp() {
                 }
                 if (data.action === 'transfer_host') {
                     if (data.newHostId === myId) {
-                        isHost = true;
-                        myHostKey = 'hkey_' + randomId() + randomId();
-                        localStorage.setItem(hostStorageKey, myHostKey);
+                        // FIX 6.6: do NOT mint a local key here. The server rotates the host key on
+                        // transfer and sends the new key via 'host_assigned' to the new host only;
+                        // isHost/myHostKey are set from that message. A locally minted key would
+                        // never match the server key and the new host could never reclaim host.
                         showToast('👑 شما اکنون میزبان این اتاق شدید!', true);
                     } else if (isHost) {
                         isHost = false;
@@ -2983,6 +3055,18 @@ function initSyncnemaApp() {
                     updateRoomUI();
                     return;
                 }
+                break;
+            }
+
+            case 'admin_rejected': {
+                // FIX 6.6 (ported from v5.4): the server refused an admin action we sent because
+                // we are not the verified host. Drop the stale local host state so the UI stops
+                // offering host-only actions, and tell the user why nothing happened.
+                isHost = false;
+                localStorage.removeItem(hostStorageKey);
+                myHostKey = null;
+                showToast('⚠️ این عملیات فقط توسط میزبان قابل انجام است', false);
+                updateRoomUI();
                 break;
             }
 
@@ -3145,7 +3229,9 @@ function initSyncnemaApp() {
 
         if (ws && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ type: 'unregister', id: myId }));
-            ws.send(JSON.stringify({ type: 'register', id: myId }));
+            // FIX 6.6 (ported from v5.4): re-register with the host claim, or a reconnect after
+            // resetState would silently lose verified-host status.
+            ws.send(JSON.stringify({ type: 'register', id: myId, claimHost: isHost, hostKey: myHostKey }));
         }
     }
 
@@ -3689,6 +3775,16 @@ function initSyncnemaApp() {
                     }
                 }
                 const vttContent = srtToVtt(rawText);
+                // FIX 6.6: sender-side cap matching the receiver's 1 MB limit on 'sync_sub_file'
+                // (the raw file is already capped above, but SRT->VTT conversion can grow it).
+                // The converted text is measured in bytes, like the receiver measures it.
+                const vttBytes = new TextEncoder().encode(vttContent).length;
+                if (vttBytes > 1024 * 1024) {
+                    document.getElementById('sub-modal').classList.add('hidden');
+                    showToast('⚠️ فایل زیرنویس پس از تبدیل بیشتر از ۱ مگابایت شد و ارسال نشد.', false);
+                    e.target.value = '';
+                    return;
+                }
                 cleanupSubBlobs();
                 const blobUrl = URL.createObjectURL(new Blob([vttContent], { type: 'text/vtt;charset=utf-8' }));
                 activeSubBlobUrls.push(blobUrl);

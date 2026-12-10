@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <!-- SECURITY: Content Security Policy -->
     <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self' https://fonts.gstatic.com; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://www.youtube.com https://s.ytimg.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https://img.youtube.com https://i.ytimg.com blob: https:; media-src 'self' blob: https: http:; connect-src 'self' blob: wss: ws: https: http:; frame-src https://www.youtube.com https://www.youtube-nocookie.com;">
+        content="default-src 'self' https://fonts.gstatic.com; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://www.youtube.com https://s.ytimg.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https://img.youtube.com https://i.ytimg.com blob: https:; media-src 'self' blob: https: http:; connect-src 'self' blob: wss: ws: https: http:; frame-src https://www.youtube.com https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self';">
 
     <title>Syncnema</title>
 
@@ -17,7 +17,7 @@
     <link rel="icon"
         href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2338bdf8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='2' y='2' width='20' height='20' rx='2.18'></rect><line x1='7' y1='2' x2='7' y2='22'></line><line x1='17' y1='2' x2='17' y2='22'></line><line x1='2' y1='12' x2='22' y2='12'></line></svg>">
 
-    <link rel="stylesheet" href="style.css?v=6.4">
+    <link rel="stylesheet" href="style.css?v=6.6">
 </head>
 
 <body class="bg-[#0B0E14] text-slate-100 h-full h-[100dvh] flex flex-col overflow-hidden relative selection:bg-cyan-500/30 selection:text-cyan-200">
@@ -645,13 +645,16 @@
     </nav>
 
     <!-- Dependencies -->
-    <script src="https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js" defer></script>
-    <script src="https://cdn.jsdelivr.net/npm/artplayer/dist/artplayer.js" defer></script>
-    <script src="https://cdn.jsdelivr.net/npm/matroska-subtitles@3.x/dist/matroska-subtitles.min.js" defer></script>
-    <script type="module" src="https://cdn.jsdelivr.net/npm/emoji-picker-element@^1/index.js"></script>
-    <script src="sync-core.js?v=6.3" defer></script>
-    <script src="script.js?v=6.5" defer></script>
-    <script src="ux.js?v=6.2" defer></script>
+    <!-- FIX 6.6: CDN scripts pinned to exact versions with SRI (hashes verified against the
+         files served by jsDelivr on 2026-12-11). Tailwind Play CDN has no versioned URL, so it
+         stays unpinned — see FIX-REPORT.md. -->
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1.7.5/dist/hls.min.js" integrity="sha384-OYXwUsBNRex9vwWB4Qxhv5BJQXmysScivKT6Q/AC3xiCOcczxtUcVMrTZ4DbM7M2" crossorigin="anonymous" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/artplayer@5.4.0/dist/artplayer.js" integrity="sha384-w5IjjTXa5FVlGgCubBLyhTG2jrrNp7ktdnxNNUdVZuYwpQ5OqIab8c1gjKDD3+uO" crossorigin="anonymous" defer></script>
+    <script src="https://cdn.jsdelivr.net/npm/matroska-subtitles@3.3.2/dist/matroska-subtitles.min.js" integrity="sha384-gGN9a/1oMjF5kIq0N0PFrgbT2AT1N5ZumuzEMDqib6LM5G60oHAajwuuEYfldRu7" crossorigin="anonymous" defer></script>
+    <script type="module" src="https://cdn.jsdelivr.net/npm/emoji-picker-element@1.30.0/index.js" integrity="sha384-K6agUzbeMc1GXMXkIluupxooxm0lI/miwK1KgDxZqBS19dXN9xTv3eEg8qOjpQ2q" crossorigin="anonymous"></script>
+    <script src="sync-core.js?v=6.6" defer></script>
+    <script src="script.js?v=6.6" defer></script>
+    <script src="ux.js?v=6.6" defer></script>
 </body>
 
 </html>
