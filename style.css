@@ -1143,10 +1143,20 @@ html, body {
 
 .art-video-player .art-subtitle {
     font-family: 'Estedad', sans-serif !important;
-    font-weight: 700 !important;
-    font-size: clamp(1.1rem, 3vw, 2.2rem) !important;
+    font-weight: var(--syncnema-sub-weight, 700) !important;
+    font-size: var(--syncnema-sub-size, clamp(1.1rem, 3vw, 2.2rem)) !important;
     text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95), 0 0 2px #000, 0 0 1px #000 !important;
-    bottom: 3.5rem !important;
+    bottom: var(--syncnema-sub-bottom, 3.5rem) !important;
+}
+
+.art-video-player .art-subtitle p {
+    font-weight: inherit !important;
+    font-size: inherit !important;
+}
+
+.art-video-player.syncnema-hide-mini-bar .art-mini {
+    display: none !important;
+    opacity: 0 !important;
 }
 
 

@@ -268,6 +268,132 @@ function initSyncnemaApp() {
                 }
             });
 
+            // Player UI & Subtitle Appearance Preferences (Bottom mini-bar, Subtitle position/size/weight)
+            (() => {
+                const POS_MAP = {
+                    'very-low': { label: 'خیلی پایین', css: '1.5rem' },
+                    'low': { label: 'پایین (پیش‌فرض)', css: '3.5rem' },
+                    'mid': { label: 'متوسط', css: '6.5rem' },
+                    'high': { label: 'بالا', css: '10rem' }
+                };
+                const SIZE_MAP = {
+                    'sm': { label: 'کوچک', css: 'clamp(0.9rem, 2.2vw, 1.5rem)' },
+                    'md': { label: 'متوسط (پیش‌فرض)', css: 'clamp(1.1rem, 3vw, 2.2rem)' },
+                    'lg': { label: 'بزرگ', css: 'clamp(1.4rem, 3.8vw, 2.9rem)' },
+                    'xl': { label: 'خیلی بزرگ', css: 'clamp(1.75rem, 4.6vw, 3.6rem)' }
+                };
+                const WEIGHT_MAP = {
+                    '400': { label: 'معمولی', css: '400' },
+                    '600': { label: 'نیمه‌ضخیم', css: '600' },
+                    '700': { label: 'ضخیم (پیش‌فرض)', css: '700' },
+                    '900': { label: 'خیلی ضخیم', css: '900' }
+                };
+
+                const getPref = (key, fallback) => {
+                    try { return localStorage.getItem(key) || fallback; } catch (e) { return fallback; }
+                };
+                const setPref = (key, val) => {
+                    try { localStorage.setItem(key, val); } catch (e) {}
+                };
+
+                let hideMiniBar = getPref('syncnema_pref_hide_mini_bar', '1') !== '0';
+                let subPos = POS_MAP[getPref('syncnema_pref_sub_pos', 'low')] ? getPref('syncnema_pref_sub_pos', 'low') : 'low';
+                let subSize = SIZE_MAP[getPref('syncnema_pref_sub_size', 'md')] ? getPref('syncnema_pref_sub_size', 'md') : 'md';
+                let subWeight = WEIGHT_MAP[getPref('syncnema_pref_sub_weight', '700')] ? getPref('syncnema_pref_sub_weight', '700') : '700';
+
+                const applyAppearancePrefs = () => {
+                    const playerEl = artInstance?.template?.$player || container.querySelector('.art-video-player');
+                    if (playerEl) {
+                        playerEl.classList.toggle('syncnema-hide-mini-bar', hideMiniBar);
+                    }
+                    container.style.setProperty('--syncnema-sub-bottom', POS_MAP[subPos].css);
+                    container.style.setProperty('--syncnema-sub-size', SIZE_MAP[subSize].css);
+                    container.style.setProperty('--syncnema-sub-weight', WEIGHT_MAP[subWeight].css);
+                };
+
+                applyAppearancePrefs();
+                artInstance.on('ready', applyAppearancePrefs);
+
+                if (artInstance.setting && typeof artInstance.setting.add === 'function') {
+                    artInstance.setting.add({
+                        name: 'hide-mini-bar',
+                        width: 200,
+                        html: 'نوار پایین هنگام پخش',
+                        tooltip: hideMiniBar ? 'مخفی خودکار' : 'همیشه نمایان',
+                        selector: [
+                            { default: hideMiniBar, html: 'مخفی خودکار', value: '1' },
+                            { default: !hideMiniBar, html: 'همیشه نمایان', value: '0' }
+                        ],
+                        onSelect: function (item) {
+                            hideMiniBar = item.value === '1';
+                            setPref('syncnema_pref_hide_mini_bar', item.value);
+                            applyAppearancePrefs();
+                            return item.html;
+                        }
+                    });
+
+                    artInstance.setting.add({
+                        name: 'subtitle-position',
+                        width: 200,
+                        html: 'جایگاه زیرنویس',
+                        tooltip: POS_MAP[subPos].label,
+                        selector: Object.entries(POS_MAP).map(([k, v]) => ({
+                            default: subPos === k,
+                            html: v.label,
+                            value: k
+                        })),
+                        onSelect: function (item) {
+                            if (POS_MAP[item.value]) {
+                                subPos = item.value;
+                                setPref('syncnema_pref_sub_pos', subPos);
+                                applyAppearancePrefs();
+                            }
+                            return item.html;
+                        }
+                    });
+
+                    artInstance.setting.add({
+                        name: 'subtitle-size',
+                        width: 200,
+                        html: 'سایز زیرنویس',
+                        tooltip: SIZE_MAP[subSize].label,
+                        selector: Object.entries(SIZE_MAP).map(([k, v]) => ({
+                            default: subSize === k,
+                            html: v.label,
+                            value: k
+                        })),
+                        onSelect: function (item) {
+                            if (SIZE_MAP[item.value]) {
+                                subSize = item.value;
+                                setPref('syncnema_pref_sub_size', subSize);
+                                applyAppearancePrefs();
+                            }
+                            return item.html;
+                        }
+                    });
+
+                    artInstance.setting.add({
+                        name: 'subtitle-weight',
+                        width: 200,
+                        html: 'ضخامت زیرنویس',
+                        tooltip: WEIGHT_MAP[subWeight].label,
+                        selector: Object.entries(WEIGHT_MAP).map(([k, v]) => ({
+                            default: subWeight === k,
+                            html: v.label,
+                            value: k
+                        })),
+                        onSelect: function (item) {
+                            if (WEIGHT_MAP[item.value]) {
+                                subWeight = item.value;
+                                setPref('syncnema_pref_sub_weight', subWeight);
+                                applyAppearancePrefs();
+                            }
+                            return item.html;
+                        }
+                    });
+                }
+            })();
+
             // Bind artInstance.fullscreen to cinemaContainer so chat sidebar remains in fullscreen DOM
             try {
                 Object.defineProperty(artInstance, 'fullscreen', {
@@ -351,6 +477,16 @@ function initSyncnemaApp() {
                 applyPending();
                 detectSoftsubs();
             });
+            artInstance.on('video:error', (err) => {
+                console.warn('Video playback error:', err);
+                const mediaErr = artInstance?.video?.error;
+                if (mediaErr && mediaErr.code === 4) {
+                    showToast('⚠️ مرورگر شما از فرمت یا کدک این ویدیو (مثل MKV / x265) پشتیبانی نمی‌کند. لطفاً از Chrome یا Edge استفاده کنید.', false);
+                } else {
+                    showToast('⚠️ خطا در بارگذاری یا پخش ویدیو. لینک یا اتصال اینترنت خود را بررسی کنید.', false);
+                }
+            });
+
             if (artInstance.video && artInstance.video.textTracks) {
                 artInstance.video.textTracks.addEventListener('addtrack', () => detectSoftsubs());
             }
@@ -414,6 +550,11 @@ function initSyncnemaApp() {
         hideEmptyState();
         destroyHls();
         cleanupVideoBlob();
+        if (typeof stopActiveMkvSession === 'function') {
+            stopActiveMkvSession();
+        }
+        mkvParsedTracks = [];
+        currentSoftsubIndex = -1;
 
         if (typeof Artplayer !== 'undefined') {
             const art = initArtPlayer(url);
@@ -743,13 +884,31 @@ function initSyncnemaApp() {
     let availableSoftsubs = [];
     let currentSoftsubIndex = -1;
     let mkvParsedTracks = [];
+    let activeMkvSession = null;
+
+    function stopActiveMkvSession() {
+        if (!activeMkvSession) return;
+        const session = activeMkvSession;
+        activeMkvSession = null;
+        if (session.updateDebounce) {
+            clearTimeout(session.updateDebounce);
+            session.updateDebounce = null;
+        }
+        if (session.controller) {
+            try { session.controller.abort(); } catch (e) {}
+        }
+        if (session.detachListeners) {
+            try { session.detachListeners(); } catch (e) {}
+        }
+    }
 
     function formatVttTimestamp(ms) {
-        const totalSec = Math.max(0, ms / 1000);
-        const hrs = Math.floor(totalSec / 3600).toString().padStart(2, '0');
-        const mins = Math.floor((totalSec % 3600) / 60).toString().padStart(2, '0');
-        const secs = (totalSec % 60).toFixed(3).padStart(6, '0');
-        return `${hrs}:${mins}:${secs}`;
+        const totalMs = Math.max(0, Math.round(ms || 0));
+        const hrs = Math.floor(totalMs / 3600000).toString().padStart(2, '0');
+        const mins = Math.floor((totalMs % 3600000) / 60000).toString().padStart(2, '0');
+        const secs = Math.floor((totalMs % 60000) / 1000).toString().padStart(2, '0');
+        const millis = (totalMs % 1000).toString().padStart(3, '0');
+        return `${hrs}:${mins}:${secs}.${millis}`;
     }
 
     function sanitizeCueText(text) {
@@ -763,26 +922,98 @@ function initSyncnemaApp() {
 
     function buildVttFromCues(cues) {
         let vtt = 'WEBVTT\n\n';
-        cues.forEach((c, idx) => {
-            const start = formatVttTimestamp(c.time);
-            const end = formatVttTimestamp(c.time + (c.duration || 3000));
+        const sorted = [...cues].sort((a, b) => (a.time || 0) - (b.time || 0));
+        sorted.forEach((c, idx) => {
+            const startMs = Math.max(0, c.time || 0);
+            const durMs = (typeof c.duration === 'number' && isFinite(c.duration) && c.duration > 0) ? c.duration : 3000;
+            const start = formatVttTimestamp(startMs);
+            const end = formatVttTimestamp(startMs + durMs);
             const cleanText = sanitizeCueText(c.text);
+            if (!cleanText.trim()) return;
             vtt += `${idx + 1}\n${start} --> ${end}\n${cleanText}\n\n`;
         });
         return vtt;
     }
 
+    function extractMkvSegmentTotalBytes(bytes) {
+        if (!bytes || bytes.length < 16) return 0;
+        const limit = Math.min(bytes.length - 12, 4096);
+        for (let i = 0; i < limit; i++) {
+            if (bytes[i] === 0x18 && bytes[i + 1] === 0x53 && bytes[i + 2] === 0x80 && bytes[i + 3] === 0x67) {
+                const lead = bytes[i + 4];
+                if (!lead) return 0;
+                let vlen = 1;
+                while (vlen <= 8 && !(lead & (1 << (8 - vlen)))) vlen++;
+                if (vlen > 8 || i + 4 + vlen > bytes.length) return 0;
+                let val = lead & ((1 << (8 - vlen)) - 1);
+                let allOnes = (val === ((1 << (8 - vlen)) - 1));
+                for (let j = 1; j < vlen; j++) {
+                    const b = bytes[i + 4 + j];
+                    if (b !== 0xff) allOnes = false;
+                    val = (val * 256) + b;
+                }
+                if (allOnes || val <= 0) return 0;
+                return i + 4 + vlen + val;
+            }
+        }
+        return 0;
+    }
+
+    function extractMkvClusterTimeRange(bytes, timecodeScale) {
+        const scale = (typeof timecodeScale === 'number' && isFinite(timecodeScale) && timecodeScale > 0) ? timecodeScale : 1;
+        let minMs = Infinity;
+        let maxMs = -Infinity;
+        for (let i = 0; i < bytes.length - 16; i++) {
+            if (bytes[i] === 0x1f && bytes[i + 1] === 0x43 && bytes[i + 2] === 0xb6 && bytes[i + 3] === 0x75) {
+                const vintLead = bytes[i + 4];
+                if (!vintLead) continue;
+                let vintLen = 1;
+                while (vintLen <= 8 && !(vintLead & (1 << (8 - vintLen)))) vintLen++;
+                if (vintLen > 8) continue;
+                const tcPos = i + 4 + vintLen;
+                if (tcPos + 2 < bytes.length && bytes[tcPos] === 0xe7) {
+                    const sizeByte = bytes[tcPos + 1];
+                    const valLen = sizeByte & 0x7f;
+                    if ((sizeByte & 0x80) && valLen >= 1 && valLen <= 8 && tcPos + 2 + valLen <= bytes.length) {
+                        let tc = 0;
+                        for (let j = 0; j < valLen; j++) {
+                            tc = (tc * 256) + bytes[tcPos + 2 + j];
+                        }
+                        const ms = tc * scale;
+                        if (ms < minMs) minMs = ms;
+                        if (ms > maxMs) maxMs = ms;
+                    }
+                }
+            }
+        }
+        return minMs <= maxMs ? { minMs, maxMs } : null;
+    }
+
     async function parseMkvSubtitles(source) {
+        stopActiveMkvSession();
         const SubLib = (typeof window !== 'undefined' && (window.MatroskaSubtitles || window.matroskaSubtitles)) || (typeof MatroskaSubtitles !== 'undefined' ? MatroskaSubtitles : null);
         if (!SubLib || !source) return;
         mkvParsedTracks = [];
+
+        const session = {
+            controller: typeof AbortController !== 'undefined' ? new AbortController() : null,
+            updateDebounce: null,
+            inFlight: false,
+            detachListeners: null,
+            ensureWindow: null
+        };
+        activeMkvSession = session;
 
         try {
             const SubtitleParser = SubLib.SubtitleParser;
             if (!SubtitleParser) return;
             const parser = new SubtitleParser();
+            if (typeof parser.setMaxListeners === 'function') {
+                parser.setMaxListeners(100);
+            }
 
             parser.once('tracks', (tracks) => {
+                if (activeMkvSession !== session) return;
                 let foundTracks = 0;
                 tracks.forEach(t => {
                     const isFa = t.language === 'fas' || t.language === 'per' || t.language === 'fa';
@@ -792,6 +1023,7 @@ function initSyncnemaApp() {
                         language: t.language || 'und',
                         type: t.type,
                         cues: [],
+                        _cueKeys: new Set(),
                         blobUrl: null
                     };
                     mkvParsedTracks.push(trackObj);
@@ -800,78 +1032,323 @@ function initSyncnemaApp() {
                 detectSoftsubs();
                 if (foundTracks > 0) {
                     showToast(`🎬 ${foundTracks} زیرنویس داخلی شناسایی شد`, false);
+                    if (typeof session.ensureWindow === 'function') {
+                        session.ensureWindow(true);
+                    }
                 }
             });
 
-            let subtitleUpdateDebounce = null;
-            parser.on('subtitle', (sub, trackNumber) => {
+            function refreshMkvTrack(target) {
+                if (activeMkvSession !== session || !target || !target.cues.length) return;
+                const vtt = buildVttFromCues(target.cues);
+                const newBlobUrl = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt;charset=utf-8' }));
+                activeSubBlobUrls.push(newBlobUrl);
+                const prevBlobUrl = target.blobUrl;
+                target.blobUrl = newBlobUrl;
+
+                const activeSoftsub = availableSoftsubs[currentSoftsubIndex];
+                if (activeSoftsub && activeSoftsub.type === 'mkv' && activeSoftsub.mkvTrack === target) {
+                    addSubTrack(newBlobUrl, target.name);
+                }
+                if (prevBlobUrl && prevBlobUrl !== newBlobUrl) {
+                    setTimeout(() => {
+                        try { URL.revokeObjectURL(prevBlobUrl); } catch (e) {}
+                    }, 5000);
+                }
+            }
+
+            function handleParsedCue(sub, trackNumber) {
+                if (activeMkvSession !== session) return;
                 const target = mkvParsedTracks.find(t => t.number === trackNumber);
-                if (target) {
-                    target.cues.push(sub);
-                    if (target.blobUrl) {
-                        URL.revokeObjectURL(target.blobUrl);
-                        target.blobUrl = null;
-                    }
-                    const activeSoftsub = availableSoftsubs[currentSoftsubIndex];
-                    if (activeSoftsub && activeSoftsub.type === 'mkv' && activeSoftsub.mkvTrack === target) {
-                        clearTimeout(subtitleUpdateDebounce);
-                        subtitleUpdateDebounce = setTimeout(() => {
-                            const vtt = buildVttFromCues(target.cues);
-                            target.blobUrl = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }));
-                            activeSubBlobUrls.push(target.blobUrl);
-                            addSubTrack(target.blobUrl, target.name);
-                        }, 500);
-                    }
-                }
-            });
+                if (!target || !sub) return;
+                const cueKey = `${Math.round(sub.time || 0)}|${sub.text || ''}`;
+                if (target._cueKeys.has(cueKey)) return;
+                target._cueKeys.add(cueKey);
+                target.cues.push(sub);
 
-            function feedParser(arr) {
+                const activeSoftsub = availableSoftsubs[currentSoftsubIndex];
+                if (activeSoftsub && activeSoftsub.type === 'mkv' && activeSoftsub.mkvTrack === target) {
+                    clearTimeout(session.updateDebounce);
+                    session.updateDebounce = setTimeout(() => {
+                        refreshMkvTrack(target);
+                    }, 300);
+                } else {
+                    target._needsRebuild = true;
+                }
+            }
+
+            parser.on('subtitle', handleParsedCue);
+
+            function feedParser(arr, targetParser = parser) {
                 if (!arr || !arr.length) return;
                 const uint8 = (arr instanceof Uint8Array) ? arr : new Uint8Array(arr);
                 uint8._isBuffer = true;
-                parser.write(uint8);
+                try {
+                    targetParser.write(uint8);
+                } catch (err) {
+                    console.warn('MKV parser chunk notice:', err);
+                }
             }
 
             if (source instanceof File || source instanceof Blob) {
-                const buffer = await source.arrayBuffer();
-                feedParser(buffer);
-            } else if (typeof source === 'string' && (source.startsWith('http://') || source.startsWith('https://'))) {
+                const CHUNK_SIZE = 10 * 1024 * 1024;
+                if (source.size <= CHUNK_SIZE * 2) {
+                    const buffer = await source.arrayBuffer();
+                    if (activeMkvSession === session) feedParser(buffer);
+                } else {
+                    for (let offset = 0; offset < source.size; offset += CHUNK_SIZE) {
+                        if (activeMkvSession !== session) break;
+                        const sliceBuf = await source.slice(offset, Math.min(source.size, offset + CHUNK_SIZE)).arrayBuffer();
+                        if (activeMkvSession !== session) break;
+                        feedParser(sliceBuf);
+                    }
+                }
+                return;
+            }
+
+            if (typeof source === 'string' && (source.startsWith('http://') || source.startsWith('https://'))) {
+                const CHUNK_SIZE = 10 * 1024 * 1024;
+                const fetchOpts = (start, end) => {
+                    const opts = { headers: { Range: `bytes=${start}-${end}` } };
+                    if (session.controller) opts.signal = session.controller.signal;
+                    return opts;
+                };
+
                 let res = null;
                 try {
-                    res = await fetch(source, {
-                        headers: { Range: 'bytes=0-25000000' }
-                    });
+                    res = await fetch(source, fetchOpts(0, CHUNK_SIZE - 1));
                 } catch (corsErr) {
+                    if (corsErr?.name === 'AbortError' || activeMkvSession !== session) return;
                     try {
-                        res = await fetch(source);
+                        res = await fetch(source, session.controller ? { signal: session.controller.signal } : undefined);
                     } catch (corsErr2) {
+                        if (corsErr2?.name === 'AbortError' || activeMkvSession !== session) return;
                         console.warn('CORS restriction on video URL:', corsErr2);
                         showToast('ℹ️ زیرنویس داخلی به دلیل عدم ارسال هدر CORS توسط سرور ویدیو خوانده نشد. می‌توانید فایل زیرنویس را جداگانه بارگذاری کنید.', false);
                         return;
                     }
                 }
-                if (res && res.body) {
-                    const reader = res.body.getReader();
-                    let bytesRead = 0;
-                    const maxBytes = 25 * 1024 * 1024;
-                    while (bytesRead < maxBytes) {
-                        const { done, value } = await reader.read();
-                        if (done || !value) break;
-                        feedParser(value);
-                        bytesRead += value.length;
+
+                if (activeMkvSession !== session || !res) return;
+
+                if (res.status === 200) {
+                    if (res.body) {
+                        const reader = res.body.getReader();
+                        while (activeMkvSession === session) {
+                            const { done, value } = await reader.read();
+                            if (done || !value) break;
+                            feedParser(value);
+                        }
+                        try { reader.cancel(); } catch (e) {}
+                    } else {
+                        const buffer = await res.arrayBuffer();
+                        if (activeMkvSession === session) feedParser(buffer);
                     }
-                    try { reader.cancel(); } catch (e) {}
-                } else if (res && (res.status === 200 || res.status === 206)) {
-                    const buffer = await res.arrayBuffer();
-                    feedParser(buffer);
+                    return;
                 }
+
+                if (res.status !== 206) return;
+
+                const contentRange = res.headers?.get?.('content-range') || '';
+                const totalMatch = contentRange.match(/\/(\d+)$/);
+                let totalBytes = totalMatch ? parseInt(totalMatch[1], 10) : 0;
+
+                const initBuf = await res.arrayBuffer();
+                if (activeMkvSession !== session) return;
+                const initBytes = new Uint8Array(initBuf);
+                feedParser(initBytes);
+
+                if (!totalBytes) {
+                    totalBytes = extractMkvSegmentTotalBytes(initBytes);
+                }
+
+                const initTimeRange = extractMkvClusterTimeRange(initBytes, parser.timecodeScale);
+
+                if (!SubLib.SubtitleStream) {
+                    return;
+                }
+                if (totalBytes && initBytes.length >= totalBytes) {
+                    return;
+                }
+
+                const coveredRanges = [];
+                const fetchedWindows = [];
+
+                function recordRange(start, end) {
+                    coveredRanges.push([start, end]);
+                    coveredRanges.sort((a, b) => a[0] - b[0]);
+                    for (let i = 1; i < coveredRanges.length; ) {
+                        if (coveredRanges[i][0] <= coveredRanges[i - 1][1]) {
+                            coveredRanges[i - 1][1] = Math.max(coveredRanges[i - 1][1], coveredRanges[i][1]);
+                            coveredRanges.splice(i, 1);
+                        } else {
+                            i++;
+                        }
+                    }
+                }
+
+                function findUncoveredByte(start, end) {
+                    let pos = Math.max(0, start);
+                    for (const [s, e] of coveredRanges) {
+                        if (e <= pos) continue;
+                        if (s > pos) return pos < end ? pos : null;
+                        pos = Math.max(pos, e);
+                        if (pos >= end) return null;
+                    }
+                    return pos < end ? pos : null;
+                }
+
+                function findWindowCoveringByte(bytePos) {
+                    return fetchedWindows.find(w => bytePos >= w.startByte && bytePos < w.endByte) || null;
+                }
+
+                recordRange(0, initBytes.length);
+                if (initTimeRange) {
+                    fetchedWindows.push({
+                        startByte: 0,
+                        endByte: initBytes.length,
+                        minMs: initTimeRange.minMs,
+                        maxMs: initTimeRange.maxMs
+                    });
+                }
+
+                async function fetchAndParseChunk(startByte) {
+                    if (activeMkvSession !== session || session.inFlight) return;
+                    if (totalBytes && startByte >= totalBytes) return;
+                    const clampedStart = totalBytes ? Math.max(0, Math.min(startByte, totalBytes - 1)) : Math.max(0, startByte);
+                    const targetEnd = totalBytes ? Math.min(totalBytes, clampedStart + CHUNK_SIZE) : (clampedStart + CHUNK_SIZE);
+                    const uncovered = findUncoveredByte(clampedStart, targetEnd);
+                    if (uncovered === null) return;
+
+                    const reqStart = uncovered;
+                    const reqEnd = totalBytes ? Math.min(totalBytes - 1, reqStart + CHUNK_SIZE - 1) : (reqStart + CHUNK_SIZE - 1);
+                    session.inFlight = true;
+                    try {
+                        const chunkRes = await fetch(source, fetchOpts(reqStart, reqEnd));
+                        if (activeMkvSession !== session) return;
+                        if (chunkRes.status === 416) {
+                            totalBytes = reqStart;
+                            return;
+                        }
+                        if (!chunkRes.ok && chunkRes.status !== 206) return;
+                        const chunkBuf = await chunkRes.arrayBuffer();
+                        if (activeMkvSession !== session) return;
+                        const chunkBytes = new Uint8Array(chunkBuf);
+                        if (!chunkBytes.length) return;
+
+                        const actualEnd = reqStart + chunkBytes.length;
+                        recordRange(reqStart, actualEnd);
+                        const tRange = extractMkvClusterTimeRange(chunkBytes, parser.timecodeScale);
+                        if (tRange) {
+                            fetchedWindows.push({
+                                startByte: reqStart,
+                                endByte: actualEnd,
+                                minMs: tRange.minMs,
+                                maxMs: tRange.maxMs
+                            });
+                        }
+
+                        const stream = new SubLib.SubtitleStream(parser);
+                        stream.on('subtitle', handleParsedCue);
+                        feedParser(chunkBytes, stream);
+                        try { stream.end(); } catch (e) {}
+                    } catch (err) {
+                        if (err?.name !== 'AbortError') {
+                            console.warn('MKV range chunk fetch notice:', err);
+                        }
+                    } finally {
+                        session.inFlight = false;
+                    }
+                }
+
+                let lastCheckAt = 0;
+                async function ensureWindowForPlayback(force = false, hopCount = 0) {
+                    if (activeMkvSession !== session || session.inFlight || mkvParsedTracks.length === 0) return;
+                    const now = Date.now();
+                    if (!force && now - lastCheckAt < 1500) return;
+                    lastCheckAt = now;
+
+                    const vid = (artInstance && artInstance.video) || videoPlayer;
+                    if (!vid) return;
+                    const curSec = vid.currentTime || 0;
+                    const durSec = vid.duration;
+                    if (!totalBytes && initTimeRange && initTimeRange.maxMs > 0 && durSec && isFinite(durSec) && durSec > 0) {
+                        totalBytes = Math.floor((initBytes.length / initTimeRange.maxMs) * durSec * 1000);
+                    }
+                    if (!totalBytes || initBytes.length >= totalBytes) return;
+                    if (!durSec || !isFinite(durSec) || durSec <= 0) {
+                        if (initBytes.length < totalBytes) {
+                            await fetchAndParseChunk(initBytes.length);
+                        }
+                        return;
+                    }
+
+                    const curMs = Math.max(0, curSec * 1000);
+                    const matchingWin = fetchedWindows.find(w => curMs >= w.minMs - 2000 && curMs <= w.maxMs + 2000);
+                    if (matchingWin) {
+                        if (matchingWin.maxMs - curMs < 60000 && matchingWin.endByte < totalBytes) {
+                            await fetchAndParseChunk(matchingWin.endByte);
+                        }
+                        return;
+                    }
+
+                    const estByte = Math.floor((curSec / durSec) * totalBytes);
+                    const desiredStart = Math.max(initBytes.length, estByte - 3 * 1024 * 1024);
+                    const uncovered = findUncoveredByte(desiredStart, Math.min(totalBytes, desiredStart + CHUNK_SIZE));
+                    if (uncovered !== null) {
+                        await fetchAndParseChunk(uncovered);
+                        if (hopCount < 3 && !fetchedWindows.some(w => curMs >= w.minMs - 2000 && curMs <= w.maxMs + 2000)) {
+                            await ensureWindowForPlayback(true, hopCount + 1);
+                        }
+                        return;
+                    }
+
+                    const byteWin = findWindowCoveringByte(estByte);
+                    if (byteWin) {
+                        if (curMs > byteWin.maxMs && byteWin.endByte < totalBytes) {
+                            await fetchAndParseChunk(byteWin.endByte);
+                            if (hopCount < 3 && !fetchedWindows.some(w => curMs >= w.minMs - 2000 && curMs <= w.maxMs + 2000)) {
+                                await ensureWindowForPlayback(true, hopCount + 1);
+                            }
+                        } else if (curMs < byteWin.minMs && byteWin.startByte > initBytes.length) {
+                            await fetchAndParseChunk(Math.max(initBytes.length, byteWin.startByte - CHUNK_SIZE));
+                            if (hopCount < 3 && !fetchedWindows.some(w => curMs >= w.minMs - 2000 && curMs <= w.maxMs + 2000)) {
+                                await ensureWindowForPlayback(true, hopCount + 1);
+                            }
+                        }
+                    }
+                }
+                session.ensureWindow = ensureWindowForPlayback;
+
+                const attachVideoListeners = () => {
+                    const vid = (artInstance && artInstance.video) || videoPlayer;
+                    if (!vid) return;
+                    const onTimeUpdate = () => { ensureWindowForPlayback(false); };
+                    const onSeeked = () => { ensureWindowForPlayback(true); };
+                    const onLoadedMeta = () => { ensureWindowForPlayback(true); };
+                    vid.addEventListener('timeupdate', onTimeUpdate);
+                    vid.addEventListener('seeked', onSeeked);
+                    vid.addEventListener('loadedmetadata', onLoadedMeta);
+                    session.detachListeners = () => {
+                        vid.removeEventListener('timeupdate', onTimeUpdate);
+                        vid.removeEventListener('seeked', onSeeked);
+                        vid.removeEventListener('loadedmetadata', onLoadedMeta);
+                    };
+                };
+                attachVideoListeners();
+                ensureWindowForPlayback(true);
             }
         } catch (e) {
-            console.warn('MKV subtitle extraction notice:', e);
+            if (e?.name !== 'AbortError') {
+                console.warn('MKV subtitle extraction notice:', e);
+            }
         }
     }
 
     function detectSoftsubs() {
+        const prevSelected = availableSoftsubs[currentSoftsubIndex];
+        const prevMkvTrackNumber = (prevSelected && prevSelected.type === 'mkv' && prevSelected.mkvTrack) ? prevSelected.mkvTrack.number : null;
+
         availableSoftsubs = [];
         const video = (artInstance && artInstance.video) || videoPlayer;
         if (!video) return;
@@ -904,9 +1381,11 @@ function initSyncnemaApp() {
         }
 
         // 3. Scan native HTML5 video textTracks (embedded softsubs in MP4/WebM/MKV)
+        const generatedTrackEls = Array.from(video.querySelectorAll('track[data-syncnema-generated="1"]'));
         if (video.textTracks && video.textTracks.length > 0) {
             Array.from(video.textTracks).forEach((tt, idx) => {
                 if (tt.label === 'Link Sub' || tt.label === 'Custom Sub' || tt.label === 'Artplayer') return;
+                if (generatedTrackEls.some(el => el.track === tt)) return;
                 const label = tt.label || tt.language || `زیرنویس ${availableSoftsubs.length + 1}`;
                 availableSoftsubs.push({
                     type: 'native',
@@ -915,10 +1394,17 @@ function initSyncnemaApp() {
                     label: label,
                     lang: tt.language || ''
                 });
-                if (tt.mode === 'showing') {
+                if (tt.mode === 'showing' && prevMkvTrackNumber === null) {
                     currentSoftsubIndex = availableSoftsubs.length - 1;
                 }
             });
+        }
+
+        if (prevMkvTrackNumber !== null) {
+            const restoredIdx = availableSoftsubs.findIndex(s => s.type === 'mkv' && s.mkvTrack && s.mkvTrack.number === prevMkvTrackNumber);
+            if (restoredIdx !== -1) {
+                currentSoftsubIndex = restoredIdx;
+            }
         }
 
         updateSoftsubUI();
@@ -951,10 +1437,15 @@ function initSyncnemaApp() {
             if (item.type === 'mkv' && item.mkvTrack) {
                 const mt = item.mkvTrack;
                 if (mt.cues && mt.cues.length > 0) {
-                    if (!mt.blobUrl) {
+                    if (!mt.blobUrl || mt._needsRebuild) {
+                        const prevUrl = mt.blobUrl;
                         const vtt = buildVttFromCues(mt.cues);
-                        mt.blobUrl = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }));
+                        mt.blobUrl = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt;charset=utf-8' }));
+                        mt._needsRebuild = false;
                         activeSubBlobUrls.push(mt.blobUrl);
+                        if (prevUrl && prevUrl !== mt.blobUrl) {
+                            setTimeout(() => { try { URL.revokeObjectURL(prevUrl); } catch (e) {} }, 5000);
+                        }
                     }
                     addSubTrack(mt.blobUrl, mt.name);
                 } else {
@@ -3121,16 +3612,17 @@ function initSyncnemaApp() {
         }
         const targetVideo = (artInstance && artInstance.video) || videoPlayer;
         if (targetVideo) {
-            const old = targetVideo.querySelectorAll('track');
+            const old = targetVideo.querySelectorAll('track[data-syncnema-generated="1"]');
             old.forEach(t => t.remove());
             const track = document.createElement('track');
             track.kind = 'subtitles';
             track.label = label || 'Subtitle';
             track.src = blobUrl;
-            track.default = true;
+            track.default = !(artInstance && artInstance.subtitle);
+            track.dataset.syncnemaGenerated = '1';
             targetVideo.appendChild(track);
-            if (targetVideo.textTracks && targetVideo.textTracks[0]) {
-                targetVideo.textTracks[0].mode = 'showing';
+            if (track.track) {
+                track.track.mode = (artInstance && artInstance.subtitle) ? 'disabled' : 'showing';
             }
         }
     }
