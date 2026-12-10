@@ -3581,9 +3581,10 @@ function initSyncnemaApp() {
 
     function srtToVtt(srt) {
         if (!srt) return 'WEBVTT\n\n';
-        if (srt.trim().startsWith('WEBVTT')) return srt;
+        const normalized = srt.replace(/^\uFEFF/, '');
+        if (normalized.trim().startsWith('WEBVTT')) return normalized;
         let vtt = 'WEBVTT\n\n';
-        const clean = srt.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+        const clean = normalized.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
         const blocks = clean.split(/\n\s*\n/);
         let cueIdx = 1;
         blocks.forEach(block => {
@@ -3609,6 +3610,11 @@ function initSyncnemaApp() {
             } catch (e) {
                 console.warn('Artplayer subtitle switch error:', e);
             }
+            const artVideo = artInstance.video;
+            if (artVideo) {
+                artVideo.querySelectorAll('track[data-syncnema-generated="1"]').forEach(t => t.remove());
+            }
+            return;
         }
         const targetVideo = (artInstance && artInstance.video) || videoPlayer;
         if (targetVideo) {
@@ -3618,11 +3624,11 @@ function initSyncnemaApp() {
             track.kind = 'subtitles';
             track.label = label || 'Subtitle';
             track.src = blobUrl;
-            track.default = !(artInstance && artInstance.subtitle);
+            track.default = true;
             track.dataset.syncnemaGenerated = '1';
             targetVideo.appendChild(track);
             if (track.track) {
-                track.track.mode = (artInstance && artInstance.subtitle) ? 'disabled' : 'showing';
+                track.track.mode = 'showing';
             }
         }
     }
@@ -3698,6 +3704,7 @@ function initSyncnemaApp() {
                 }
             };
             reader.readAsArrayBuffer(f);
+            e.target.value = '';
         }
     };
 

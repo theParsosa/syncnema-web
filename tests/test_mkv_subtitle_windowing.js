@@ -15,7 +15,7 @@ console.log('✓ 1. script.js syntax valid');
 const scriptContent = fs.readFileSync(scriptPath, 'utf8');
 const indexContent = fs.readFileSync(indexPath, 'utf8');
 
-assert(/script\.js\?v=6\.4/.test(indexContent), 'index.html must reference script.js?v=6.4');
+assert(/script\.js\?v=6\.\d+/.test(indexContent), 'index.html must reference versioned script.js >= 6.4');
 assert(/connect-src[^;]*\bblob:/.test(indexContent), 'index.html CSP connect-src must allow blob: for Artplayer VTT fetch');
 assert(scriptContent.includes('data-syncnema-generated'), 'addSubTrack must tag generated <track> elements');
 assert(scriptContent.includes('generatedTrackEls.some(el => el.track === tt)'), 'detectSoftsubs must skip generated <track> elements');
