@@ -702,7 +702,7 @@ function initSyncnemaApp() {
     let ignoreSyncUntil = 0; // NEW: Loop prevention
 
     // 🔴🔴🔴 آدرس سرور 🔴🔴🔴
-    const PARTYKIT_HOST = 'socket.syncnema.ir';
+    const PARTYKIT_HOST = 'syncnema-socket.darofoghmahv.workers.dev';
 
     const urlParams = new URLSearchParams(window.location.search);
     let currentRoomId = urlParams.get('room') || '';
