@@ -821,6 +821,9 @@ function initSyncnemaApp() {
     });
 
     let ws, myId = myProfile?.id || randomId(), isSyncing = false;
+    // FIX 6.9: true only after the server acks this connection ('registered' for
+    // guests, 'host_assigned' for the host). The status pill must never go green
+    // on bare WebSocket open — open alone says nothing about the room.
     let partnerId = '', partnerDuration = null;
     let roomPeers = new Set();
     let audioCtx, reconnectAttempts = 0, replyingTo = null;
@@ -2616,7 +2619,7 @@ function initSyncnemaApp() {
             bufferBadge.classList.add('hidden');
         }
 
-        if (ws && ws.readyState === WebSocket.OPEN) {
+        if (serverConfirmed && ws && ws.readyState === WebSocket.OPEN) {
             if (count > 1) {
                 setStatus(`اتاق (${count} نفر)`, 'con');
             } else {
@@ -2739,6 +2742,7 @@ function initSyncnemaApp() {
         }
 
         setStatus('در حال اتصال...', 'yellow');
+        serverConfirmed = false;
 
         let isOpened = false;
         if (connTimeoutTimer) clearTimeout(connTimeoutTimer);
@@ -2773,7 +2777,9 @@ function initSyncnemaApp() {
                 // silently rejected every admin action. claimHost mints the key on first claim;
                 // hostKey reclaims it after a reconnect.
                 socket.send(JSON.stringify({ type: 'register', id: myId, claimHost: isHost, hostKey: myHostKey }));
-                setStatus('متصل به اتاق', 'ok');
+                // FIX 6.9: do NOT turn the pill green here. WS open only proves the
+                // handshake worked — the server has not confirmed this connection is
+                // registered in the room yet. Green waits for 'registered'/'host_assigned'.
                 startWsHeartbeat();
                 flushOutbox();
 
@@ -2822,6 +2828,12 @@ function initSyncnemaApp() {
                         if (payload && payload.type) {
                             handleData(payload, from);
                         }
+                    } else if (msg.type === 'registered' && msg.id === myId) {
+                        // FIX 6.9: server confirmed registration (guest path — hosts get
+                        // 'host_assigned' instead). Only now is the green pill honest.
+                        serverConfirmed = true;
+                        setStatus('متصل به اتاق', 'ok');
+                        updateRoomUI();
                     } else if (msg.type === 'host_assigned' && msg.id === myId) {
                         // FIX 6.6 (ported from v5.4): server confirmed this connection is now the
                         // room's authoritative host. The server key is the only valid host key —
@@ -2830,6 +2842,8 @@ function initSyncnemaApp() {
                         localStorage.setItem(hostStorageKey, myHostKey);
                         isHost = true;
                         currentRoomState.hostId = myId;
+                        serverConfirmed = true;
+                        setStatus('متصل به اتاق', 'ok');
                         const selfEntry = roomMembers.get(myId);
                         if (selfEntry) selfEntry.isHost = true;
                         updateRoomUI();
@@ -2846,6 +2860,8 @@ function initSyncnemaApp() {
                         if (socket.readyState === WebSocket.OPEN) {
                             socket.send(JSON.stringify({ type: 'register', id: myId, claimHost: isHost, hostKey: myHostKey }));
                         }
+                        serverConfirmed = false;
+                        setStatus('در حال اتصال...', 'yellow');
                         updateRoomUI();
                     }
                 } catch (err) { }
@@ -2858,6 +2874,7 @@ function initSyncnemaApp() {
                     connTimeoutTimer = null;
                 }
                 if (wsHeartbeatInterval) clearInterval(wsHeartbeatInterval);
+                serverConfirmed = false;
                 const delay = Math.min(5000, 1000 + (1000 * reconnectAttempts++));
                 setStatus(`قطع (${reconnectAttempts})`, 'err');
                 scheduleReconnect(delay);
